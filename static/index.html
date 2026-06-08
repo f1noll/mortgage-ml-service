@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mortgage Approval Service</title>
+  <style>
+    body {
+      margin: 24px;
+      font-family: Arial, sans-serif;
+      color: #222;
+      background: #fff;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: 24px;
+    }
+
+    h2 {
+      margin: 24px 0 12px;
+      font-size: 18px;
+    }
+
+    form {
+      display: grid;
+      max-width: 760px;
+      grid-template-columns: repeat(2, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    label {
+      display: grid;
+      gap: 5px;
+      font-size: 14px;
+    }
+
+    input,
+    select,
+    button {
+      min-height: 34px;
+      padding: 7px 9px;
+      font: inherit;
+      box-sizing: border-box;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid #333;
+      background: #eee;
+    }
+
+    .wide {
+      grid-column: 1 / -1;
+    }
+
+    pre {
+      max-width: 960px;
+      min-height: 80px;
+      padding: 12px;
+      overflow: auto;
+      border: 1px solid #bbb;
+      background: #f7f7f7;
+      white-space: pre-wrap;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        margin: 14px;
+      }
+
+      form {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Сервис одобрения ипотеки</h1>
+
+  <h2>Загрузка pkl-модели</h2>
+  <form id="modelForm">
+    <label class="wide">
+      Файл модели
+      <input id="modelFile" type="file" accept=".pkl" required>
+    </label>
+    <button class="wide" type="submit">Загрузить модель</button>
+  </form>
+
+  <h2>Прогноз по клиенту</h2>
+  <form id="clientForm">
+    <label>
+      Возраст
+      <input name="person_age" type="number" value="30" min="18" max="100" required>
+    </label>
+    <label>
+      Пол
+      <select name="person_gender">
+        <option value="male">male</option>
+        <option value="female">female</option>
+      </select>
+    </label>
+    <label>
+      Образование
+      <select name="person_education">
+        <option value="High School">High School</option>
+        <option value="Associate">Associate</option>
+        <option value="Bachelor" selected>Bachelor</option>
+        <option value="Master">Master</option>
+        <option value="Doctorate">Doctorate</option>
+      </select>
+    </label>
+    <label>
+      Годовой доход
+      <input name="person_income" type="number" value="80000" min="1" required>
+    </label>
+    <label>
+      Опыт работы, лет
+      <input name="person_emp_exp" type="number" value="6" min="0" max="70" required>
+    </label>
+    <label>
+      Владение жильем
+      <select name="person_home_ownership">
+        <option value="RENT">RENT</option>
+        <option value="MORTGAGE" selected>MORTGAGE</option>
+        <option value="OWN">OWN</option>
+        <option value="OTHER">OTHER</option>
+      </select>
+    </label>
+    <label>
+      Сумма кредита
+      <input name="loan_amnt" type="number" value="12000" min="1" required>
+    </label>
+    <label>
+      Цель кредита
+      <select name="loan_intent">
+        <option value="EDUCATION">EDUCATION</option>
+        <option value="MEDICAL">MEDICAL</option>
+        <option value="VENTURE">VENTURE</option>
+        <option value="PERSONAL">PERSONAL</option>
+        <option value="DEBTCONSOLIDATION">DEBTCONSOLIDATION</option>
+        <option value="HOMEIMPROVEMENT" selected>HOMEIMPROVEMENT</option>
+      </select>
+    </label>
+    <label>
+      Процентная ставка
+      <input name="loan_int_rate" type="number" value="10.5" min="0.01" step="0.01" required>
+    </label>
+    <label>
+      Длина кредитной истории, лет
+      <input name="cb_person_cred_hist_length" type="number" value="7" min="1" required>
+    </label>
+    <label>
+      Кредитный рейтинг
+      <input name="credit_score" type="number" value="680" min="300" max="850" required>
+    </label>
+    <label>
+      Были прошлые дефолты
+      <select name="previous_loan_defaults_on_file">
+        <option value="No" selected>No</option>
+        <option value="Yes">Yes</option>
+      </select>
+    </label>
+    <button class="wide" type="submit">Получить прогноз</button>
+  </form>
+
+  <h2>Прогноз из CSV</h2>
+  <form id="csvForm">
+    <label class="wide">
+      CSV-файл
+      <input id="csvFile" type="file" accept=".csv" required>
+    </label>
+    <button class="wide" type="submit">Отправить CSV</button>
+  </form>
+
+  <h2>Ответ сервера</h2>
+  <pre id="result">Пока нет запроса.</pre>
+
+  <script>
+    const result = document.getElementById('result');
+
+    function show(data) {
+      result.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    }
+
+    async function parseResponse(response) {
+      const text = await response.text();
+      const data = text ? JSON.parse(text) : {};
+      if (!response.ok) {
+        throw new Error(data.detail || 'Ошибка запроса');
+      }
+      return data;
+    }
+
+    document.getElementById('modelForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const formData = new FormData();
+      formData.append('file', document.getElementById('modelFile').files[0]);
+
+      try {
+        show(await parseResponse(await fetch('/upload-model', {
+          method: 'POST',
+          body: formData,
+        })));
+      } catch (error) {
+        show(error.message);
+      }
+    });
+
+    document.getElementById('clientForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(event.target).entries());
+
+      for (const key of [
+        'person_age',
+        'person_income',
+        'person_emp_exp',
+        'loan_amnt',
+        'loan_int_rate',
+        'cb_person_cred_hist_length',
+        'credit_score',
+      ]) {
+        data[key] = Number(data[key]);
+      }
+
+      try {
+        show(await parseResponse(await fetch('/predict', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(data),
+        })));
+      } catch (error) {
+        show(error.message);
+      }
+    });
+
+    document.getElementById('csvForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const formData = new FormData();
+      formData.append('file', document.getElementById('csvFile').files[0]);
+
+      try {
+        show(await parseResponse(await fetch('/predict-from-csv', {
+          method: 'POST',
+          body: formData,
+        })));
+      } catch (error) {
+        show(error.message);
+      }
+    });
+  </script>
+</body>
+</html>

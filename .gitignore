@@ -1,0 +1,10 @@
+.idea/
+.venv/
+.uv-cache/
+dist/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.swp
+models/*.uploaded.pkl

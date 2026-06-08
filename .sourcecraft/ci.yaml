@@ -1,0 +1,29 @@
+on:
+  push:
+    - workflows: [check-project]
+      filter:
+        branches: ["main"]
+  pull_request:
+    - workflows: [check-project]
+      filter:
+        source_branches: ["**"]
+        target_branches: ["main"]
+
+workflows:
+  check-project:
+    tasks:
+      - name: backend-frontend-tests-build
+        cubes:
+          - name: run-checks
+            image: docker.io/library/python:3.13-slim
+            script:
+              - python -m pip install uv
+              - uv sync --extra dev
+              - uv run ruff check app tests scripts
+              - uv run python scripts/check_frontend.py
+              - uv run pytest
+              - uv build
+            artifacts:
+              paths:
+                - dist/*.whl
+                - dist/*.tar.gz
